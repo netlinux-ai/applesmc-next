@@ -38,6 +38,7 @@
 #include <linux/workqueue.h>
 #include <linux/err.h>
 #include <linux/bits.h>
+#include <linux/power_supply.h>
 
 #include <acpi/battery.h>
 #include <acpi/sbs.h>
@@ -1212,7 +1213,9 @@ static ssize_t applesmc_percent_show(const char *key, struct device *dev,
 	u8 val[1];
 	int ret;
 
+	mutex_lock(&smcreg.mutex);
 	ret = read_smc(APPLESMC_READ_CMD, key, val, sizeof(val));
+	mutex_unlock(&smcreg.mutex);
 	if (ret)
 		return ret;
 
@@ -1239,6 +1242,8 @@ static ssize_t applesmc_percent_store(const char *key, struct device *dev,
 	if (ret)
 		return ret;
 
+	/* Let udev/UPower reflect direct sysfs writes immediately. */
+	power_supply_changed(to_power_supply(dev));
 	return count;
 }
 
@@ -1301,6 +1306,8 @@ static int applesmc_battery_add(struct power_supply *battery)
 	    &dev_attr_charge_control_full_threshold))
 		goto out_end;
 
+	/* Notify udev/UPower if BAT0 registered before applesmc loaded. */
+	power_supply_changed(battery);
 	return 0;
 
 out_end:
